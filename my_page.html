@@ -1,0 +1,234 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>互動式西洋棋盤 (單一檔案)</title>
+    
+    <style>
+        /* --- CSS 開始 --- */
+        body {
+            font-family: 'Arial', sans-serif;
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            min-height: 100vh;
+            background-color: #f4f4f9;
+            margin: 0;
+        }
+
+        .container {
+            background: #ffffff;
+            padding: 30px;
+            border-radius: 10px;
+            box-shadow: 0 8px 25px rgba(0, 0, 0, 0.2);
+            text-align: center;
+        }
+
+        h1 {
+            color: #333;
+            margin-bottom: 10px;
+        }
+
+        #status {
+            font-size: 1em;
+            color: #666;
+            margin-bottom: 20px;
+        }
+
+        #chessboard {
+            display: grid;
+            grid-template-columns: repeat(8, 60px); /* 8 列，每列 60px 寬 */
+            grid-template-rows: repeat(8, 60px);    /* 8 行，每行 60px 高 */
+            border: 3px solid #333;
+            margin: 0 auto;
+        }
+
+        .square {
+            width: 60px;
+            height: 60px;
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            font-size: 2.5em; /* 棋子大小 */
+            cursor: pointer;
+            transition: background-color 0.1s;
+        }
+
+        /* 棋格顏色 */
+        .light {
+            background-color: #f0d9b5; /* 淺色 (米白/淡黃) */
+        }
+
+        .dark {
+            background-color: #b58863; /* 深色 (棕色) */
+        }
+
+        /* 棋子被選中時的樣式 */
+        .selected {
+            box-shadow: inset 0 0 0 4px #2ecc71; /* 綠色邊框 */
+        }
+
+        /* 讓黑棋和白棋有不同的顏色 */
+        .piece {
+            user-select: none; /* 防止選中文字 */
+        }
+
+        .white-piece {
+            color: #fff; /* 使用白色 emoji 棋子 */
+            text-shadow: -1px -1px 0 #000, 1px -1px 0 #000, -1px 1px 0 #000, 1px 1px 0 #000; /* 黑色邊框 */
+        }
+
+        .black-piece {
+            color: #000; /* 使用黑色 emoji 棋子 */
+        }
+
+        #reset-button {
+            margin-top: 20px;
+            padding: 10px 20px;
+            font-size: 1em;
+            background-color: #e74c3c;
+            color: white;
+            border: none;
+            border-radius: 5px;
+            cursor: pointer;
+            transition: background-color 0.2s;
+        }
+
+        #reset-button:hover {
+            background-color: #c0392b;
+        }
+        /* --- CSS 結束 --- */
+    </style>
+</head>
+<body>
+    <div class="container">
+        <h1>西洋棋盤 ♟️</h1>
+        <p id="status">點擊棋子，然後點擊目的地格子進行移動 (無規則檢查)</p>
+        <div id="chessboard">
+            </div>
+        <button id="reset-button">重新佈局</button>
+    </div>
+
+    <script>
+        /* --- JavaScript 開始 --- */
+        document.addEventListener('DOMContentLoaded', () => {
+            const chessboard = document.getElementById('chessboard');
+            const resetButton = document.getElementById('reset-button');
+            let selectedSquare = null; 
+
+            // 標準西洋棋起始佈局
+            const initialBoard = [
+                ['♜', '♞', '♝', '♛', '♚', '♝', '♞', '♜'], // 8th Rank (Black)
+                ['♟', '♟', '♟', '♟', '♟', '♟', '♟', '♟'], // 7th Rank (Black)
+                ['', '', '', '', '', '', '', ''],
+                ['', '', '', '', '', '', '', ''],
+                ['', '', '', '', '', '', '', ''],
+                ['', '', '', '', '', '', '', ''],
+                ['♙', '♙', '♙', '♙', '♙', '♙', '♙', '♙'], // 2nd Rank (White)
+                ['♖', '♘', '♗', '♕', '♔', '♗', '♘', '♖']  // 1st Rank (White)
+            ];
+
+            /**
+             * @function setupBoard
+             * 根據 boardState 陣列創建和佈置棋盤
+             */
+            const setupBoard = (boardState) => {
+                chessboard.innerHTML = ''; 
+                selectedSquare = null; 
+
+                for (let row = 0; row < 8; row++) {
+                    for (let col = 0; col < 8; col++) {
+                        const square = document.createElement('div');
+                        
+                        const isLight = (row + col) % 2 === 0;
+                        square.classList.add('square', isLight ? 'light' : 'dark');
+                        
+                        const rank = 8 - row; 
+                        const file = String.fromCharCode(97 + col); 
+                        square.dataset.coords = file + rank; 
+
+                        const piece = boardState[row][col];
+                        if (piece) {
+                            square.innerHTML = piece;
+                            square.classList.add('piece');
+                            // 判斷黑棋 (小寫 emoji) 或白棋 (大寫 emoji)
+                            // Unicode 9800-9811 是黑棋，9812-9823 是白棋 (近似範圍)
+                            // 這裡簡易判斷：9812 是白王
+                            if (piece.codePointAt(0) >= 9812) {
+                                 square.classList.add('white-piece');
+                            } else {
+                                 square.classList.add('black-piece');
+                            }
+                        }
+                        
+                        square.addEventListener('click', handleSquareClick);
+                        chessboard.appendChild(square);
+                    }
+                }
+            };
+
+            /**
+             * @function handleSquareClick
+             * 處理棋格被點擊的事件 (實作簡易的點擊-移動邏輯)
+             */
+            const handleSquareClick = (event) => {
+                const clickedSquare = event.target;
+                
+                // 1. 如果有棋子被選中
+                if (selectedSquare) {
+                    
+                    // a. 點擊到自己選中的格子: 取消選中
+                    if (clickedSquare === selectedSquare) {
+                        selectedSquare.classList.remove('selected');
+                        selectedSquare = null;
+                        return;
+                    }
+
+                    // b. 執行移動 (簡單的互換內容，不檢查規則)
+                    const pieceToMove = selectedSquare.innerHTML;
+                    
+                    // 複製來源格子的棋子顏色 class
+                    const pieceClasses = Array.from(selectedSquare.classList).filter(c => c.endsWith('-piece'));
+                    
+                    // 清除來源格子
+                    selectedSquare.innerHTML = '';
+                    selectedSquare.classList.remove('piece', 'selected', ...pieceClasses);
+
+                    // 設置目標格子
+                    // 移除目標格子可能有的舊棋子顏色 class
+                    clickedSquare.classList.remove('white-piece', 'black-piece'); 
+                    
+                    clickedSquare.innerHTML = pieceToMove;
+                    if (pieceToMove !== '') {
+                        clickedSquare.classList.add('piece', ...pieceClasses);
+                    } else {
+                        clickedSquare.classList.remove('piece');
+                    }
+                    
+                    // 清除選中狀態
+                    selectedSquare = null;
+
+                    document.getElementById('status').textContent = `棋子移動到 ${clickedSquare.dataset.coords}`;
+                    
+                } else {
+                    // 2. 如果沒有棋子被選中 (第一次點擊)
+                    
+                    // 只有點擊到有棋子的格子才能選中
+                    if (clickedSquare.classList.contains('piece')) {
+                        // 選中該棋子
+                        selectedSquare = clickedSquare;
+                        selectedSquare.classList.add('selected');
+                        document.getElementById('status').textContent = `已選中 ${clickedSquare.innerHTML}，點擊目的地。`;
+                    }
+                }
+            };
+
+            // 初始化遊戲
+            setupBoard(initialBoard);
+            resetButton.addEventListener('click', () => setupBoard(initialBoard));
+        });
+        /* --- JavaScript 結束 --- */
+    </script>
+</body>
+</html>
